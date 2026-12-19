@@ -1,0 +1,6 @@
+{
+  "name": "SENTINEL-AEGIS v7.0",
+  "description": "Painel aberto de segurança digital, bloqueio de anúncios DNS, regras de aprendizado contínuo, proxy e assistente IA integrado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

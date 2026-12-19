@@ -1,0 +1,32 @@
+{
+  "active_kill_switch": true,
+  "ad_malware_dns_shield": true,
+  "skill_security": true,
+  "skill_software_engineer": true,
+  "continuous_learning": true,
+  "ip_mode": "fixed_ip",
+  "vpn_proxy_url": "",
+  "trusted_domains": [],
+  "trusted_project_dirs": [
+    "C:\\Projetos",
+    "C:\\Users\\Documentos"
+  ],
+  "whitelist_procs": [
+    "python.exe",
+    "pythonw.exe",
+    "py.exe",
+    "code.exe",
+    "chrome.exe",
+    "msedge.exe",
+    "brave.exe",
+    "firefox.exe",
+    "explorer.exe",
+    "svchost.exe",
+    "system",
+    "idle",
+    "windowsterminal.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe"
+  ]
+}

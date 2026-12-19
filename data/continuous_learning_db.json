@@ -1,0 +1,11 @@
+{
+  "learned_notes": [],
+  "chat_history": [
+    {
+      "id": "welcome",
+      "time": "00:52",
+      "role": "assistant",
+      "text": "Histórico limpo! Como posso ajudar você agora? Use também \"aprender: sua regra\" ou \"bloquear site exemplo.com\"."
+    }
+  ]
+}

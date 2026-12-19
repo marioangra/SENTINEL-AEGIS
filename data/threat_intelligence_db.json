@@ -1,0 +1,279 @@
+{
+  "banned_ips": [],
+  "blocked_domains": [],
+  "daily_stats": {
+    "2026-12-19": 62
+  },
+  "event_history": [
+    {
+      "id": "68f13301",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "MEMÓRIA",
+      "title": "Memória limpa",
+      "detail": "Todas as regras personalizadas foram removidas.",
+      "severity": "INFO",
+      "sig": "f7031ffbafeeb9f1"
+    },
+    {
+      "id": "cb169bbf",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "BACKUP",
+      "title": "Backup importado",
+      "detail": "Configurações, domínios e regras restaurados.",
+      "severity": "INFO",
+      "sig": "bc4cab0abd5ed096"
+    },
+    {
+      "id": "a58083fa",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "CONFIG",
+      "title": "Configurações salvas",
+      "detail": "Modo de rede: fixed_ip · DNS Shield: Ativo.",
+      "severity": "INFO",
+      "sig": "ab69458568057432"
+    },
+    {
+      "id": "22b80721",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "ANÚNCIOS",
+      "title": "Bloqueador DNS desativado",
+      "detail": "Arquivo HOSTS lógico restaurado ao padrão.",
+      "severity": "INFO",
+      "sig": "0a388fad79463948"
+    },
+    {
+      "id": "1ee236b2",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "DEFESA",
+      "title": "Origem externa bloqueada",
+      "detail": "Requisição POST recusada de origem não autorizada.",
+      "severity": "ALTO",
+      "sig": "79222513c822b735"
+    },
+    {
+      "id": "94f2da13",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "MEMÓRIA",
+      "title": "Nova regra salva",
+      "detail": "=CMD|calc",
+      "severity": "INFO",
+      "sig": "788fbb081e428185"
+    },
+    {
+      "id": "0e67336e",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "ANÚNCIOS",
+      "title": "Bloqueio removido",
+      "detail": "qa-chat-blk.example removido da lista manual.",
+      "severity": "INFO",
+      "sig": "683d297d43c5442c"
+    },
+    {
+      "id": "d0d877c4",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "ANÚNCIOS",
+      "title": "Site bloqueado via chat",
+      "detail": "qa-chat-blk.example",
+      "severity": "INFO",
+      "sig": "3ee77df270364f64"
+    },
+    {
+      "id": "63280617",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "CHAT",
+      "title": "Regra aprendida via chat",
+      "detail": "Preferir respostas curtas QA",
+      "severity": "INFO",
+      "sig": "8e3f7fd4a9db22f3"
+    },
+    {
+      "id": "41dd998d",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "MEMÓRIA",
+      "title": "Nova regra salva",
+      "detail": "Regra QA temporaria",
+      "severity": "INFO",
+      "sig": "9558dfaecafe2c1a"
+    },
+    {
+      "id": "0178e9dc",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "CONFIANÇA",
+      "title": "Pasta liberada",
+      "detail": "C:\\QA_Sentinel_Test",
+      "severity": "INFO",
+      "sig": "0cacf1947fa9f3fb"
+    },
+    {
+      "id": "89452b0f",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "ANÚNCIOS",
+      "title": "Bloqueio removido",
+      "detail": "qa-block-test.example removido da lista manual.",
+      "severity": "INFO",
+      "sig": "4a651088cb3526d7"
+    },
+    {
+      "id": "7df9c469",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "ANÚNCIOS",
+      "title": "Site bloqueado",
+      "detail": "qa-block-test.example adicionado à lista de bloqueio DNS.",
+      "severity": "INFO",
+      "sig": "b56cc83f4af17142"
+    },
+    {
+      "id": "5e352482",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "CONFIANÇA",
+      "title": "Site liberado",
+      "detail": "qa-trusted.example adicionado à lista de exceções.",
+      "severity": "INFO",
+      "sig": "461aaefd16c82bfc"
+    },
+    {
+      "id": "6ee125e1",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "DEFESA",
+      "title": "Teste de proxy bloqueado",
+      "detail": "Host interno/local recusado: 2001::1.",
+      "severity": "ALTO",
+      "sig": "a38d6e29b474d5ea"
+    },
+    {
+      "id": "41034eaa",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "DEFESA",
+      "title": "Teste de proxy bloqueado",
+      "detail": "Host interno/local recusado: 2002:7f00:1::1.",
+      "severity": "ALTO",
+      "sig": "58616109243f0fd2"
+    },
+    {
+      "id": "f3f6ac30",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "DEFESA",
+      "title": "Teste de proxy bloqueado",
+      "detail": "Host interno/local recusado: 64:ff9b::7f00:1.",
+      "severity": "ALTO",
+      "sig": "19ad03cee367b400"
+    },
+    {
+      "id": "f5e0834b",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "DEFESA",
+      "title": "Teste de proxy bloqueado",
+      "detail": "Host interno/local recusado: ::ffff:7f00:1.",
+      "severity": "ALTO",
+      "sig": "e5c668fdbb48428b"
+    },
+    {
+      "id": "d1075ad9",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "DEFESA",
+      "title": "Teste de proxy bloqueado",
+      "detail": "Host interno/local recusado: 127.0.0.1.",
+      "severity": "ALTO",
+      "sig": "cff2fc5a61bbb4d7"
+    },
+    {
+      "id": "38d1b3b4",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "DEFESA",
+      "title": "Teste de proxy bloqueado",
+      "detail": "Host interno/local recusado: 169.254.169.254.",
+      "severity": "ALTO",
+      "sig": "67088f8c320c7ee9"
+    },
+    {
+      "id": "3d0e8d53",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "DEFESA",
+      "title": "Teste de proxy bloqueado",
+      "detail": "Host interno/local recusado: 127.0.0.1.",
+      "severity": "ALTO",
+      "sig": "7b23b65b6490d370"
+    },
+    {
+      "id": "f3a993dc",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "REDE",
+      "title": "Verificação de IP",
+      "detail": "IP externo consultado: 34.96.49.223",
+      "severity": "INFO",
+      "sig": "47834e4ed498eca5"
+    },
+    {
+      "id": "0131a463",
+      "date": "2026-12-19",
+      "time": "00:52:47",
+      "category": "CONFIG",
+      "title": "Configurações salvas",
+      "detail": "Modo de rede: fixed_ip · DNS Shield: Ativo.",
+      "severity": "INFO",
+      "sig": "1d7f2d58333f5c38"
+    },
+    {
+      "id": "2d7ecb6a",
+      "date": "2026-12-19",
+      "time": "00:52:20",
+      "category": "SISTEMA",
+      "title": "Painel iniciado",
+      "detail": "Modo aberto ativo (30 domínios padrão carregados).",
+      "severity": "INFO",
+      "sig": "37551d3b0feb3866"
+    },
+    {
+      "id": "bf18f50b",
+      "date": "2026-12-19",
+      "time": "00:49:39",
+      "category": "MEMÓRIA",
+      "title": "Memória limpa",
+      "detail": "Todas as regras personalizadas foram removidas.",
+      "severity": "INFO",
+      "sig": "c467792e21da94b2"
+    },
+    {
+      "id": "91340c6a",
+      "date": "2026-12-19",
+      "time": "00:49:39",
+      "category": "MEMÓRIA",
+      "title": "Nova regra salva",
+      "detail": "=CMD|test",
+      "severity": "INFO",
+      "sig": "0c0dff5ee3d44c4e"
+    },
+    {
+      "id": "1aa8a616",
+      "date": "2026-12-19",
+      "time": "00:49:30",
+      "category": "SISTEMA",
+      "title": "Painel iniciado",
+      "detail": "Modo aberto ativo (30 domínios padrão carregados).",
+      "severity": "INFO",
+      "sig": "3c8749fcba134f07"
+    }
+  ]
+}

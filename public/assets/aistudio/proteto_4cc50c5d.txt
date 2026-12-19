@@ -1,0 +1,1135 @@
+# PROJETO COMPLETO: SENTINEL-AEGIS v7.0 (EDIÇÃO ABERTA)
+
+Este arquivo contém todos os códigos-fonte do projeto **SENTINEL-AEGIS v7.0** em formato texto único, pronto para upload no **Google AI Studio** ou qualquer assistente de código.
+
+Estrutura do projeto:
+1. `README.md`
+2. `sentinel_aegis_v7_0.py`
+3. `templates/index.html`
+4. `instalar_sentinel_v7_0.bat`
+5. `gerar_exe.bat`
+
+================================================================================
+ARQUIVO 1: README.md
+================================================================================
+```markdown
+# SENTINEL-AEGIS v7.0 — Edição Aberta (Sem Cadastro)
+
+Versão 100% aberta, sem login, sem cadastro e sem nenhuma configuração pessoal pré-carregada.
+- **Chave API opcional:** tudo funciona sem chave; ela só é necessária para respostas da IA no chat.
+- **Exportar / Importar Backup (.JSON):** salve e restaure suas regras e configurações (sem expor chave API).
+- **Proxy HTTP/HTTPS e SOCKS5 real:** roteamento e teste de proxy integrados.
+- **Seletor visual de pasta:** botão **Escolher Pasta** na aba Sites & Anúncios.
+- **Lista de anúncios atualizável:** botão **Atualizar Lista de Anúncios Online**.
+- **Gerar .EXE:** basta rodar `gerar_exe.bat` para criar um executável único em `dist\SENTINEL_AEGIS_v7_0.exe`.
+```
+
+================================================================================
+ARQUIVO 2: sentinel_aegis_v7_0.py
+================================================================================
+```python
+import os
+import sys
+import time
+import json
+import re
+import base64
+import hashlib
+import ctypes
+import secrets
+import logging
+import threading
+import subprocess
+import webbrowser
+import urllib.request
+import urllib.error
+from datetime import datetime
+import psutil
+from flask import Flask, render_template, request, jsonify, Response
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
+
+# ==============================================================================
+# SENTINEL-AEGIS v7.0 | EDIÇÃO ABERTA (SEM CADASTRO / SEM LOGIN / SEM DADOS PESSOAIS)
+# Novidades v7.0:
+#  1. Sem login / sem cadastro — abre direto e pronto para uso
+#  2. Exportar e Importar backup das configurações e regras (JSON)
+#  3. Suporte real a HTTP/HTTPS Proxy e SOCKS5 (via requests + PySocks)
+#  4. Atualização da lista de bloqueio de anúncios com 1 clique
+#  5. Seletor nativo de pasta (botão "Escolher Pasta")
+#  6. Ícone opcional na bandeja do Windows (pystray + pillow)
+#  7. Script pronto para gerar executável .EXE (gerar_exe.bat)
+# ==============================================================================
+BASE_DIR = r"C:\SentinelCore"
+os.makedirs(BASE_DIR, exist_ok=True)
+
+CONFIG_PATH = os.path.join(BASE_DIR, "aegis_config.json")
+MEMORY_DB_PATH = os.path.join(BASE_DIR, "threat_intelligence_db.json")
+LEARNING_DB_PATH = os.path.join(BASE_DIR, "continuous_learning_db.json")
+EXTRA_BLOCKLIST_PATH = os.path.join(BASE_DIR, "extra_blocklist.json")
+LOG_PATH = os.path.join(BASE_DIR, "sentinel_v7_0.log")
+
+# ------------------------------------------------------------------------------
+# 1. COFRE LOCAL PARA CHAVE API (AES-256-GCM)
+# ------------------------------------------------------------------------------
+def _derive_machine_key() -> bytes:
+    seed = f"{os.environ.get('COMPUTERNAME', 'PC')}|{os.environ.get('USERNAME', 'USER')}|{BASE_DIR}|AEGIS-v7"
+    return hashlib.sha256(seed.encode("utf-8")).digest()
+
+def encrypt_secret(plaintext: str) -> str:
+    if not plaintext:
+        return ""
+    key = _derive_machine_key()
+    aes = AESGCM(key)
+    nonce = secrets.token_bytes(12)
+    ct = aes.encrypt(nonce, plaintext.encode("utf-8"), None)
+    return "ENC:" + base64.b64encode(nonce + ct).decode("ascii")
+
+def decrypt_secret(stored: str) -> str:
+    if not stored:
+        return ""
+    if not stored.startswith("ENC:"):
+        return stored
+    try:
+        raw = base64.b64decode(stored[4:])
+        nonce, ct = raw[:12], raw[12:]
+        aes = AESGCM(_derive_machine_key())
+        return aes.decrypt(nonce, ct, None).decode("utf-8")
+    except Exception:
+        return ""
+
+def is_admin() -> bool:
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+DEFAULT_CONFIG = {
+    "gemini_api_key_enc": "",
+    "active_kill_switch": True,
+    "ad_malware_dns_shield": True,
+    "skill_security": True,
+    "skill_software_engineer": True,
+    "continuous_learning": True,
+    "ip_mode": "fixed_ip",      # fixed_ip | split_tunnel | vpn_proxy
+    "vpn_proxy_url": "",        # ex: http://127.0.0.1:8080 ou socks5://127.0.0.1:9050
+    "trusted_domains": [],
+    "trusted_project_dirs": [
+        os.path.expanduser("~\\Desktop"),
+        os.path.expanduser("~\\Documents")
+    ],
+    "whitelist_procs": [
+        "python.exe", "pythonw.exe", "py.exe", "code.exe",
+        "chrome.exe", "msedge.exe", "brave.exe", "firefox.exe",
+        "explorer.exe", "svchost.exe", "system", "idle",
+        "windowsterminal.exe", "cmd.exe", "powershell.exe", "pwsh.exe"
+    ]
+}
+
+def load_config():
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+                if cfg.get("gemini_api_key") and not cfg.get("gemini_api_key_enc"):
+                    cfg["gemini_api_key_enc"] = encrypt_secret(cfg.pop("gemini_api_key"))
+                    save_config(cfg)
+                for k, v in DEFAULT_CONFIG.items():
+                    cfg.setdefault(k, v)
+                return cfg
+        except Exception:
+            pass
+    save_config(DEFAULT_CONFIG)
+    return DEFAULT_CONFIG.copy()
+
+def save_config(cfg):
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=4, ensure_ascii=False)
+
+CONFIG = load_config()
+
+def get_api_key() -> str:
+    return decrypt_secret(CONFIG.get("gemini_api_key_enc", ""))
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)-8s | %(message)s",
+    handlers=[
+        logging.FileHandler(LOG_PATH, encoding="utf-8"),
+        logging.StreamHandler(sys.stdout)
+    ]
+)
+
+# ------------------------------------------------------------------------------
+# 2. REQUISIÇÕES HTTP/HTTPS + SOCKS5 REAL
+# ------------------------------------------------------------------------------
+def http_get_json(url: str, force_proxy_url: str = None, timeout: int = 10):
+    proxy_url = (force_proxy_url if force_proxy_url is not None else CONFIG.get("vpn_proxy_url", "")).strip()
+    use_proxy = bool(proxy_url) and (force_proxy_url is not None or CONFIG.get("ip_mode") == "vpn_proxy")
+    if use_proxy and proxy_url.lower().startswith("socks"):
+        try:
+            import requests
+        except ImportError:
+            raise RuntimeError("Para usar proxy SOCKS5, instale 'requests[socks]' ou use proxy HTTP.")
+        resp = requests.get(url, proxies={"http": proxy_url, "https": proxy_url}, timeout=timeout, headers={"User-Agent": "SentinelAegis/7.0"})
+        resp.raise_for_status()
+        return resp.json(), True
+    if use_proxy:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
+    else:
+        opener = urllib.request.build_opener()
+    req = urllib.request.Request(url, headers={"User-Agent": "SentinelAegis/7.0"})
+    with opener.open(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8")), use_proxy
+
+def http_post_json(url: str, payload: dict, timeout: int = 25):
+    proxy_url = CONFIG.get("vpn_proxy_url", "").strip()
+    use_proxy = bool(proxy_url) and CONFIG.get("ip_mode") == "vpn_proxy"
+    if use_proxy and proxy_url.lower().startswith("socks"):
+        import requests
+        resp = requests.post(url, json=payload, proxies={"http": proxy_url, "https": proxy_url}, timeout=timeout)
+        resp.raise_for_status()
+        return resp.json()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})) if use_proxy else urllib.request.build_opener()
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
+    with opener.open(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+def get_public_ip(force_proxy_url: str = None):
+    try:
+        data, via_proxy = http_get_json("https://api.ipify.org?format=json", force_proxy_url=force_proxy_url, timeout=8)
+        return data.get("ip", "Indisponível"), via_proxy, ""
+    except Exception as e:
+        return "Erro / Sem conexão", bool(force_proxy_url or CONFIG.get("vpn_proxy_url")), str(e)
+
+# ------------------------------------------------------------------------------
+# 3. CRIPTOGRAFIA DE LOGS + MEMÓRIA DE APRENDIZADO CONTÍNUO
+# ------------------------------------------------------------------------------
+class MultiTunnelCryptoCascade:
+    def __init__(self):
+        self.key_aes = AESGCM.generate_key(bit_length=256)
+        self.key_chacha = ChaCha20Poly1305.generate_key()
+        self.aes = AESGCM(self.key_aes)
+        self.chacha = ChaCha20Poly1305(self.key_chacha)
+        self.last_rotation = time.time()
+
+    def seal_data(self, plaintext: str) -> str:
+        if time.time() - self.last_rotation > 30:
+            self.key_aes = AESGCM.generate_key(bit_length=256)
+            self.key_chacha = ChaCha20Poly1305.generate_key()
+            self.aes = AESGCM(self.key_aes)
+            self.chacha = ChaCha20Poly1305(self.key_chacha)
+            self.last_rotation = time.time()
+        n1 = secrets.token_bytes(12)
+        l1 = n1 + self.chacha.encrypt(n1, plaintext.encode("utf-8"), None)
+        n2 = secrets.token_bytes(12)
+        return (n2 + self.aes.encrypt(n2, l1, None)).hex()
+
+crypto_cascade = MultiTunnelCryptoCascade()
+
+class ContinuousLearningMemory:
+    def __init__(self, path):
+        self.path = path
+        self.data = self._load()
+
+    def _load(self):
+        if os.path.exists(self.path):
+            try:
+                with open(self.path, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                    d.setdefault("learned_notes", [])
+                    d.setdefault("chat_history", [])
+                    return d
+            except Exception:
+                pass
+        return {"learned_notes": [], "chat_history": []}
+
+    def save(self):
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, indent=4, ensure_ascii=False)
+
+    def add_note(self, text: str, category: str = "REGRA"):
+        text = text.strip()
+        if not text:
+            return
+        self.data["learned_notes"].insert(0, {
+            "id": secrets.token_hex(4),
+            "time": datetime.now().strftime("%d/%m %H:%M"),
+            "category": category,
+            "note": text
+        })
+        self.data["learned_notes"] = self.data["learned_notes"][:150]
+        self.save()
+
+    def delete_note(self, note_id: str) -> bool:
+        before = len(self.data["learned_notes"])
+        self.data["learned_notes"] = [n for n in self.data["learned_notes"] if n.get("id") != note_id]
+        if len(self.data["learned_notes"]) != before:
+            self.save()
+            return True
+        return False
+
+    def clear_notes(self):
+        self.data["learned_notes"] = []
+        self.save()
+
+    def add_chat(self, role: str, text: str):
+        self.data["chat_history"].append({
+            "time": datetime.now().strftime("%H:%M"),
+            "role": role,
+            "text": text[:1000]
+        })
+        self.data["chat_history"] = self.data["chat_history"][-30:]
+        self.save()
+
+    def build_context_prompt(self) -> str:
+        notes = self.data.get("learned_notes", [])[:15]
+        if not notes:
+            return "Nenhuma regra personalizada ainda."
+        return "\n".join(f"- {n['note']}" for n in notes)
+
+learning_mem = ContinuousLearningMemory(LEARNING_DB_PATH)
+
+class ThreatBrain:
+    def __init__(self, path):
+        self.path = path
+        self.data = self._load()
+        self.recent_events = []
+
+    def _load(self):
+        if os.path.exists(self.path):
+            try:
+                with open(self.path, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                    d.setdefault("banned_ips", [])
+                    d.setdefault("blocked_domains", [])
+                    d.setdefault("daily_stats", {})
+                    return d
+            except Exception:
+                pass
+        return {"banned_ips": [], "blocked_domains": [], "daily_stats": {}}
+
+    def save(self):
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, indent=4, ensure_ascii=False)
+
+    def log_event(self, category: str, title: str, detail: str, severity: str = "INFO"):
+        ts = datetime.now().strftime("%H:%M:%S")
+        today = datetime.now().strftime("%Y-%m-%d")
+        if severity in ("CRITICO", "ALTO"):
+            self.data["daily_stats"][today] = self.data["daily_stats"].get(today, 0) + 1
+            self.save()
+        self.recent_events.insert(0, {
+            "time": ts,
+            "category": category,
+            "title": title,
+            "detail": detail,
+            "severity": severity,
+            "sig": crypto_cascade.seal_data(f"{ts}|{title}")[:16]
+        })
+        self.recent_events = self.recent_events[:40]
+        logging.info(f"[{severity}] [{category}] {title} -> {detail}")
+
+brain = ThreatBrain(MEMORY_DB_PATH)
+
+# ------------------------------------------------------------------------------
+# 4. BLOQUEADOR DE ANÚNCIOS + LISTA ATUALIZÁVEL
+# ------------------------------------------------------------------------------
+HOSTS_FILE = r"C:\Windows\System32\drivers\etc\hosts"
+BLOCKLIST_DOMAINS = [
+    "doubleclick.net", "googleadservices.com", "googlesyndication.com",
+    "adnxs.com", "ads.yahoo.com", "advertising.com", "taboola.com",
+    "outbrain.com", "popads.net", "popcash.net", "propellerads.com",
+    "exoclick.com", "juicyads.com", "mgid.com", "revcontent.com",
+    "zedo.com", "adsterra.com", "hilltopads.net", "clickadu.com",
+    "scorecardresearch.com", "criteo.com", "hotjar.com", "mixpanel.com",
+    "coinhive.com", "coin-hive.com", "jsecoin.com", "cryptoloot.pro",
+    "minero.cc", "webminepool.com", "malware-traffic-analysis.net"
+]
+
+def load_extra_blocklist():
+    if os.path.exists(EXTRA_BLOCKLIST_PATH):
+        try:
+            with open(EXTRA_BLOCKLIST_PATH, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return []
+
+EXTRA_BLOCKLIST = load_extra_blocklist()
+
+def get_all_blocked_domains():
+    trusted_doms = set(d.lower() for d in CONFIG.get("trusted_domains", []))
+    raw_domains = set(BLOCKLIST_DOMAINS + EXTRA_BLOCKLIST + brain.data.get("blocked_domains", []))
+    return sorted(raw_domains - trusted_doms)
+
+def apply_ad_shield(enable: bool = True) -> tuple[bool, str]:
+    marker_start = "# === SENTINEL-AEGIS DNS SHIELD START ==="
+    marker_end = "# === SENTINEL-AEGIS DNS SHIELD END ==="
+    try:
+        with open(HOSTS_FILE, "r", encoding="utf-8", errors="ignore") as f:
+            content = f.read()
+        pattern = re.compile(rf"{re.escape(marker_start)}.*?{re.escape(marker_end)}\n?", re.DOTALL)
+        clean_content = re.sub(pattern, "", content).rstrip() + "\n\n"
+        if enable:
+            rules = [marker_start]
+            safe_blocklist = get_all_blocked_domains()
+            for dom in safe_blocklist:
+                rules.append(f"0.0.0.0 {dom}")
+                rules.append(f"0.0.0.0 www.{dom}")
+            rules.append(marker_end + "\n")
+            with open(HOSTS_FILE, "w", encoding="utf-8") as f:
+                f.write(clean_content + "\n".join(rules))
+            subprocess.run("ipconfig /flushdns", shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            msg = f"Bloqueador ativado ({len(safe_blocklist)} sites bloqueados)."
+            brain.log_event("ANÚNCIOS", "Bloqueador Ligado", msg, "INFO")
+            return True, msg
+        else:
+            with open(HOSTS_FILE, "w", encoding="utf-8") as f:
+                f.write(clean_content)
+            subprocess.run("ipconfig /flushdns", shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            msg = "HOSTS restaurado ao padrão (bloqueador desligado)."
+            brain.log_event("ANÚNCIOS", "HOSTS Restaurado", msg, "INFO")
+            return True, msg
+    except PermissionError:
+        msg = "Sem permissão: abra o aplicativo como Administrador para alterar o bloqueador de anúncios."
+        brain.log_event("AVISO", "Precisa de Administrador", msg, "ALTO")
+        return False, msg
+    except Exception as e:
+        msg = f"Erro ao atualizar HOSTS: {str(e)}"
+        brain.log_event("ERRO", "Falha no Bloqueador", msg, "ALTO")
+        return False, msg
+
+def update_online_blocklist() -> tuple[bool, str]:
+    global EXTRA_BLOCKLIST
+    url = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "SentinelAegis/7.0"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            text = resp.read().decode("utf-8", errors="ignore")
+        domains = []
+        for line in text.splitlines():
+            line = line.strip()
+            if line.startswith("0.0.0.0 "):
+                dom = line.split()[1].strip().lower()
+                if dom and dom != "0.0.0.0" and "." in dom:
+                    domains.append(dom)
+            if len(domains) >= 1500:
+                break
+        EXTRA_BLOCKLIST = sorted(set(domains))
+        with open(EXTRA_BLOCKLIST_PATH, "w", encoding="utf-8") as f:
+            json.dump(EXTRA_BLOCKLIST, f, ensure_ascii=False)
+        ok, ad_msg = apply_ad_shield(CONFIG.get("ad_malware_dns_shield", True))
+        return ok, f"Lista atualizada com +{len(EXTRA_BLOCKLIST)} domínios! {ad_msg}"
+    except Exception as e:
+        return False, f"Não foi possível baixar a lista online agora: {str(e)}"
+
+def is_trusted_process(pid: int) -> tuple[bool, str]:
+    try:
+        proc = psutil.Process(pid)
+        p_name = proc.name().lower()
+        if p_name in set(p.lower() for p in CONFIG.get("whitelist_procs", [])):
+            return True, p_name
+        cmdline_str = " ".join(proc.cmdline()).lower()
+        exe_str = (proc.exe() or "").lower()
+        for t_dir in [os.path.abspath(d).lower() for d in CONFIG.get("trusted_project_dirs", []) if d]:
+            if t_dir in cmdline_str or t_dir in exe_str:
+                return True, p_name
+        return False, p_name
+    except Exception:
+        return True, "sistema"
+
+def threat_scanner_loop():
+    c2_ports = {4444, 5555, 6666, 6667, 1337, 31337, 9001}
+    while True:
+        for c in psutil.net_connections(kind='inet'):
+            if c.status == 'ESTABLISHED' and c.raddr:
+                if c.pid and is_trusted_process(c.pid)[0]:
+                    continue
+                ip, port = c.raddr.ip, c.raddr.port
+                if ip in brain.data["banned_ips"] or port in c2_ports:
+                    if CONFIG.get("active_kill_switch", True) and c.pid:
+                        try:
+                            psutil.Process(c.pid).kill()
+                        except Exception:
+                            pass
+                    brain.log_event("DEFESA", f"Conexão suspeita bloqueada ({ip}:{port})", "Sistema protegido", "CRITICO")
+        time.sleep(3)
+
+# ------------------------------------------------------------------------------
+# 5. FLASK APP & ROTAS
+# ------------------------------------------------------------------------------
+app = Flask(__name__)
+
+@app.route("/")
+def dashboard():
+    return render_template("index.html")
+
+@app.route("/api/status")
+def api_status():
+    today = datetime.now().strftime("%Y-%m-%d")
+    return jsonify({
+        "cpu": psutil.cpu_percent(interval=None),
+        "ram": psutil.virtual_memory().percent,
+        "is_admin": is_admin(),
+        "blocked_today": brain.data["daily_stats"].get(today, 0),
+        "domains_blocked": len(get_all_blocked_domains()),
+        "ad_shield": CONFIG.get("ad_malware_dns_shield", True),
+        "kill_switch": CONFIG.get("active_kill_switch", True),
+        "has_api_key": bool(get_api_key()),
+        "skill_security": CONFIG.get("skill_security", True),
+        "skill_software_engineer": CONFIG.get("skill_software_engineer", True),
+        "continuous_learning": CONFIG.get("continuous_learning", True),
+        "ip_mode": CONFIG.get("ip_mode", "fixed_ip"),
+        "vpn_proxy_url": CONFIG.get("vpn_proxy_url", ""),
+        "learned_notes": learning_mem.data.get("learned_notes", [])[:40],
+        "events": brain.recent_events[:15]
+    })
+
+@app.route("/api/check_ip")
+def api_check_ip():
+    ip, via_proxy, err = get_public_ip()
+    return jsonify({"ip": ip, "via_proxy": via_proxy, "error": err})
+
+@app.route("/api/test_proxy", methods=["POST"])
+def api_test_proxy():
+    proxy_url = ((request.json or {}).get("proxy_url") or "").strip()
+    if not proxy_url:
+        return jsonify({"ok": False, "message": "Digite um endereço de proxy/VPN antes de testar."})
+    ip, _, err = get_public_ip(force_proxy_url=proxy_url)
+    if err:
+        return jsonify({"ok": False, "message": f"Falha ao conectar no proxy: {err}"})
+    return jsonify({"ok": True, "message": f"Proxy funcionando! IP externo: {ip}", "ip": ip})
+
+@app.route("/api/save_settings", methods=["POST"])
+def api_save_settings():
+    d = request.json or {}
+    for key in ["skill_security", "skill_software_engineer", "continuous_learning", "ad_malware_dns_shield", "active_kill_switch"]:
+        if key in d:
+            CONFIG[key] = bool(d[key])
+    if "ip_mode" in d and d["ip_mode"] in ("fixed_ip", "split_tunnel", "vpn_proxy"):
+        CONFIG["ip_mode"] = d["ip_mode"]
+    if "vpn_proxy_url" in d:
+        CONFIG["vpn_proxy_url"] = d["vpn_proxy_url"].strip()
+    if "gemini_api_key" in d and d["gemini_api_key"].strip():
+        CONFIG["gemini_api_key_enc"] = encrypt_secret(d["gemini_api_key"].strip())
+    save_config(CONFIG)
+    msg = "Configurações salvas localmente!"
+    if "ad_malware_dns_shield" in d:
+        ok, ad_msg = apply_ad_shield(CONFIG["ad_malware_dns_shield"])
+        if not ok:
+            return jsonify({"ok": False, "message": f"{msg} | Atenção: {ad_msg}"})
+    return jsonify({"ok": True, "message": msg})
+
+@app.route("/api/update_blocklist", methods=["POST"])
+def api_update_blocklist():
+    ok, msg = update_online_blocklist()
+    return jsonify({"ok": ok, "message": msg})
+
+@app.route("/api/restore_hosts", methods=["POST"])
+def api_restore_hosts():
+    CONFIG["ad_malware_dns_shield"] = False
+    save_config(CONFIG)
+    ok, msg = apply_ad_shield(False)
+    return jsonify({"ok": ok, "message": msg})
+
+@app.route("/api/pick_folder", methods=["POST"])
+def api_pick_folder():
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        folder = filedialog.askdirectory(title="Escolha a pasta de projeto para liberar")
+        root.destroy()
+        if not folder:
+            return jsonify({"ok": False, "message": "Nenhuma pasta selecionada."})
+        norm = os.path.abspath(folder)
+        if norm not in CONFIG["trusted_project_dirs"]:
+            CONFIG["trusted_project_dirs"].append(norm)
+            save_config(CONFIG)
+        return jsonify({"ok": True, "folder": norm, "message": f"Pasta liberada: {norm}"})
+    except Exception as e:
+        return jsonify({"ok": False, "message": f"Use o campo de texto para informar a pasta. ({str(e)})"})
+
+@app.route("/api/export_backup")
+def api_export_backup():
+    safe_cfg = {k: v for k, v in CONFIG.items() if k != "gemini_api_key_enc"}
+    backup = {
+        "version": "7.0",
+        "exported_at": datetime.now().isoformat(),
+        "config": safe_cfg,
+        "blocked_domains": brain.data.get("blocked_domains", []),
+        "learned_notes": learning_mem.data.get("learned_notes", [])
+    }
+    return Response(
+        json.dumps(backup, indent=2, ensure_ascii=False),
+        mimetype="application/json",
+        headers={"Content-Disposition": "attachment; filename=sentinel_aegis_backup.json"}
+    )
+
+@app.route("/api/import_backup", methods=["POST"])
+def api_import_backup():
+    data = request.json or {}
+    if not isinstance(data, dict):
+        return jsonify({"ok": False, "message": "Arquivo de backup inválido."})
+    cfg = data.get("config", {})
+    for k in ["skill_security", "skill_software_engineer", "continuous_learning", "ad_malware_dns_shield", "active_kill_switch", "ip_mode", "vpn_proxy_url", "trusted_domains", "trusted_project_dirs"]:
+        if k in cfg:
+            CONFIG[k] = cfg[k]
+    save_config(CONFIG)
+    if isinstance(data.get("blocked_domains"), list):
+        brain.data["blocked_domains"] = sorted(set(brain.data.get("blocked_domains", []) + data["blocked_domains"]))
+        brain.save()
+    if isinstance(data.get("learned_notes"), list):
+        learning_mem.data["learned_notes"] = data["learned_notes"][:150]
+        learning_mem.save()
+    apply_ad_shield(CONFIG.get("ad_malware_dns_shield", True))
+    return jsonify({"ok": True, "message": "Backup importado com sucesso!"})
+
+@app.route("/api/add_learning", methods=["POST"])
+def api_add_learning():
+    note = ((request.json or {}).get("note") or "").strip()
+    if not note:
+        return jsonify({"ok": False, "message": "Escreva uma regra antes de salvar."})
+    learning_mem.add_note(note, "REGRA")
+    return jsonify({"ok": True, "message": "Regra salva na memória!"})
+
+@app.route("/api/delete_learning", methods=["POST"])
+def api_delete_learning():
+    note_id = ((request.json or {}).get("id") or "").strip()
+    ok = learning_mem.delete_note(note_id)
+    return jsonify({"ok": ok, "message": "Regra apagada!" if ok else "Regra não encontrada."})
+
+@app.route("/api/clear_learning", methods=["POST"])
+def api_clear_learning():
+    learning_mem.clear_notes()
+    return jsonify({"ok": True, "message": "Memória limpa com sucesso!"})
+
+@app.route("/api/block_domain", methods=["POST"])
+def api_block_domain():
+    dom = ((request.json or {}).get("domain") or "").strip().lower().replace("https://", "").replace("http://", "").split("/")[0]
+    if not dom or "." not in dom:
+        return jsonify({"ok": False, "message": "Digite um site válido, ex: anuncios.com"})
+    if dom in set(d.lower() for d in CONFIG.get("trusted_domains", [])):
+        return jsonify({"ok": False, "message": f"O site {dom} está na sua lista de liberados."})
+    if dom not in brain.data["blocked_domains"]:
+        brain.data["blocked_domains"].append(dom)
+        brain.save()
+    ok, msg = apply_ad_shield(True)
+    return jsonify({"ok": ok, "message": f"Site {dom} bloqueado!" if ok else msg})
+
+@app.route("/api/add_trusted_domain", methods=["POST"])
+def api_add_trusted_domain():
+    dom = ((request.json or {}).get("domain") or "").strip().lower().replace("https://", "").replace("http://", "").split("/")[0]
+    if not dom or "." not in dom:
+        return jsonify({"ok": False, "message": "Digite um site válido, ex: meusite.com"})
+    if dom not in CONFIG["trusted_domains"]:
+        CONFIG["trusted_domains"].append(dom)
+        save_config(CONFIG)
+        apply_ad_shield(CONFIG.get("ad_malware_dns_shield", True))
+    return jsonify({"ok": True, "message": f"Site {dom} liberado!"})
+
+@app.route("/api/add_trusted_dir", methods=["POST"])
+def api_add_trusted_dir():
+    folder = ((request.json or {}).get("folder") or "").strip()
+    if not folder:
+        return jsonify({"ok": False, "message": "Digite o caminho da pasta."})
+    norm = os.path.abspath(folder)
+    if norm not in CONFIG["trusted_project_dirs"]:
+        CONFIG["trusted_project_dirs"].append(norm)
+        save_config(CONFIG)
+    return jsonify({"ok": True, "message": f"Pasta liberada: {norm}"})
+
+@app.route("/api/chat", methods=["POST"])
+def api_chat():
+    user_msg = ((request.json or {}).get("message") or "").strip()
+    api_key = get_api_key().strip()
+    if not user_msg:
+        return jsonify({"reply": "Digite sua pergunta."})
+
+    low = user_msg.lower()
+    if low.startswith("aprender:"):
+        note = user_msg.split(":", 1)[1].strip()
+        learning_mem.add_note(note, "CHAT")
+        return jsonify({"reply": f"Anotado! Salvei essa regra na memória:\n> {note}"})
+    if low.startswith("bloquear site "):
+        site = low.replace("bloquear site ", "").strip()
+        if site not in brain.data["blocked_domains"]:
+            brain.data["blocked_domains"].append(site)
+            brain.save()
+        ok, msg = apply_ad_shield(True)
+        return jsonify({"reply": f"Pronto! O site {site} foi bloqueado." if ok else msg})
+
+    if not api_key:
+        return jsonify({
+            "reply": "O aplicativo está funcionando normalmente sem chave! A chave do Google AI Studio é opcional e serve apenas para ativar as respostas da IA no chat (aba 1. Configurar).\n\nComandos offline: 'aprender: sua regra' ou 'bloquear site exemplo.com'."
+        })
+
+    skills = []
+    if CONFIG.get("skill_security", True):
+        skills.append("Especialista em Segurança Digital")
+    if CONFIG.get("skill_software_engineer", True):
+        skills.append("Engenheiro de Software Sênior")
+    system_context = (
+        f"Você é o assistente aberto do aplicativo SENTINEL-AEGIS v7.0.\n"
+        f"Funções ativas: {', '.join(skills) if skills else 'Assistente Geral'}.\n"
+        f"Regras salvas pelo usuário:\n{learning_mem.build_context_prompt() if CONFIG.get('continuous_learning', True) else 'Nenhuma'}\n"
+        f"Explique sempre de forma simples, clara e em português."
+    )
+    try:
+        learning_mem.add_chat("user", user_msg)
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+        payload = {"contents": [{"parts": [{"text": f"{system_context}\n\nPergunta: {user_msg}"}]}]}
+        res_json = http_post_json(url, payload, timeout=25)
+        reply_text = res_json["candidates"][0]["content"]["parts"][0]["text"]
+        learning_mem.add_chat("assistant", reply_text)
+        return jsonify({"reply": reply_text})
+    except urllib.error.HTTPError as e:
+        return jsonify({"reply": f"Erro da API ({e.code}): verifique se sua chave API está correta e ativa."})
+    except Exception as e:
+        return jsonify({"reply": f"Não consegui conectar na IA agora. Detalhe: {str(e)}"})
+
+def start_tray_icon():
+    try:
+        import pystray
+        from PIL import Image, ImageDraw
+        img = Image.new("RGB", (64, 64), (11, 18, 32))
+        d = ImageDraw.Draw(img)
+        d.ellipse((10, 10, 54, 54), fill=(56, 189, 248))
+        d.ellipse((20, 20, 44, 44), fill=(11, 18, 32))
+
+        def on_open(icon, item):
+            webbrowser.open("http://127.0.0.1:7777")
+
+        def on_quit(icon, item):
+            icon.stop()
+            os._exit(0)
+
+        menu = pystray.Menu(
+            pystray.MenuItem("Abrir Painel", on_open),
+            pystray.MenuItem("Sair", on_quit)
+        )
+        pystray.Icon("SENTINEL-AEGIS", img, "SENTINEL-AEGIS v7.0", menu).run()
+    except Exception:
+        pass
+
+if __name__ == "__main__":
+    if CONFIG.get("ad_malware_dns_shield", True):
+        apply_ad_shield(True)
+    threading.Thread(target=threat_scanner_loop, daemon=True).start()
+    threading.Thread(target=start_tray_icon, daemon=True).start()
+    if "--no-browser" not in sys.argv:
+        threading.Thread(target=lambda: (time.sleep(1.5), webbrowser.open("http://127.0.0.1:7777")), daemon=True).start()
+    app.run(host="127.0.0.1", port=7777, debug=False, use_reloader=False)
+```
+
+================================================================================
+ARQUIVO 3: templates/index.html
+================================================================================
+```html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SENTINEL-AEGIS v7.0 — Aberto & Sem Cadastro</title>
+<style>
+  :root {
+    --bg: #0b1220; --card: #111c33; --accent: #38bdf8;
+    --green: #22c55e; --amber: #f59e0b; --red: #ef4444;
+    --text: #f1f5f9; --muted: #94a3b8;
+    --border: rgba(148,163,184,0.22);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 18px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .top h1 { font-size: 1.35rem; color: var(--accent); }
+  .status-pill { background: var(--card); border: 1px solid var(--border); padding: 6px 12px; border-radius: 999px; font-size: 0.82rem; color: var(--muted); }
+  .status-pill b { color: var(--text); }
+  .admin-banner { display: none; background: rgba(245,158,11,0.14); border: 1px solid var(--amber); color: #fde68a; padding: 10px 14px; border-radius: 10px; font-size: 0.85rem; margin-bottom: 14px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tab-btn { flex: 1; min-width: 140px; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+  .tab-btn.active { background: var(--accent); color: #081221; border-color: var(--accent); }
+  .panel { display: none; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .panel.active { display: block; }
+  .step-title { font-size: 1.05rem; margin-bottom: 4px; color: #fff; }
+  .hint { font-size: 0.84rem; color: var(--muted); margin-bottom: 14px; }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,0.04); border: 1px solid var(--border); padding: 12px 14px; border-radius: 10px; margin-bottom: 10px; gap: 10px; }
+  .toggle-row small { display: block; color: var(--muted); font-size: 0.78rem; margin-top: 2px; }
+  input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--green); cursor: pointer; }
+  input[type="text"], input[type="password"], select { width: 100%; padding: 11px 12px; border-radius: 8px; border: 1px solid var(--border); background: #09101f; color: #fff; font-size: 0.9rem; margin-bottom: 10px; }
+  .inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .inline input { flex: 1; min-width: 200px; margin-bottom: 0; }
+  button.action { background: var(--green); color: #052e16; border: none; padding: 11px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.88rem; }
+  button.action.blue { background: var(--accent); color: #082f49; }
+  button.action.red { background: var(--red); color: #fff; }
+  button.mini { padding: 5px 10px; font-size: 0.76rem; border-radius: 6px; border: none; background: rgba(239,68,68,0.2); color: #fca5a5; cursor: pointer; font-weight: 600; }
+  .save-bar { margin-top: 14px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+  .chat-box { height: 320px; overflow-y: auto; background: #09101f; border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+  .msg { padding: 10px 13px; border-radius: 10px; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap; max-width: 90%; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: #1d4ed8; color: #fff; }
+  .msg.bot { align-self: flex-start; background: rgba(34,197,94,0.14); border: 1px solid rgba(34,197,94,0.35); }
+  .list-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); padding: 9px 12px; border-radius: 8px; font-size: 0.85rem; margin-bottom: 6px; border-left: 3px solid var(--accent); }
+  .list-item span { flex: 1; word-break: break-word; }
+  .toast { position: fixed; bottom: 20px; right: 20px; background: var(--green); color: #052e16; padding: 12px 18px; border-radius: 10px; font-weight: 700; display: none; box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 99; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>SENTINEL-AEGIS v7.0</h1>
+      <div style="font-size:0.84rem; color:var(--muted);">100% aberto • Sem cadastro • Sem login • Chave API opcional</div>
+    </div>
+    <div class="status-pill">
+      IA: <b id="apiStatus">Opcional (Off)</b> • IP: <b id="pubIp">...</b> • Bloqueios: <b id="doms">0</b>
+    </div>
+  </div>
+
+  <div class="admin-banner" id="adminBanner">
+    ⚠️ Aberto sem permissão de <b>Administrador</b>. Tudo funciona, exceto alterar o arquivo HOSTS do Windows. Para usar o bloqueador de anúncios, clique com o botão direito no atalho e escolha <b>Executar como administrador</b>.
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="openTab('tab1', this)">1. Configurar</button>
+    <button class="tab-btn" onclick="openTab('tab2', this)">2. Chat IA</button>
+    <button class="tab-btn" onclick="openTab('tab3', this)">3. Sites & Anúncios</button>
+    <button class="tab-btn" onclick="openTab('tab4', this)">4. Regras & Backup</button>
+  </div>
+
+  <!-- ABA 1 -->
+  <div id="tab1" class="panel active">
+    <div class="step-title">Chave da Inteligência Artificial (opcional)</div>
+    <div class="hint">Só necessária se você quiser conversar com a IA no Chat. Salva criptografada no seu computador (AES-256).</div>
+    <input type="password" id="apiKey" placeholder="Cole sua Chave API aqui (opcional)">
+
+    <div class="step-title" style="margin-top:12px;">Funções do Aplicativo</div>
+    <div class="toggle-row">
+      <div><b>Segurança Digital</b><small>Orienta sobre proteção do PC, firewall e privacidade.</small></div>
+      <input type="checkbox" id="skSec">
+    </div>
+    <div class="toggle-row">
+      <div><b>Engenheiro de Software</b><small>Ajuda com códigos, programas e automações.</small></div>
+      <input type="checkbox" id="skEng">
+    </div>
+    <div class="toggle-row">
+      <div><b>Aprendizado Contínuo</b><small>Usa suas regras salvas nas respostas.</small></div>
+      <input type="checkbox" id="swLearn">
+    </div>
+    <div class="toggle-row">
+      <div><b>Bloquear Anúncios (DNS HOSTS)</b><small>Bloqueia sites conhecidos de anúncios e rastreadores.</small></div>
+      <input type="checkbox" id="swAds">
+    </div>
+    <div class="toggle-row">
+      <div><b>Proteção Contra Conexões Suspeitas</b><small>Encerra conexões de alto risco automaticamente.</small></div>
+      <input type="checkbox" id="swKill">
+    </div>
+
+    <div class="step-title" style="margin-top:12px;">Internet & Proxy / VPN (HTTP ou SOCKS5)</div>
+    <select id="ipMode">
+      <option value="fixed_ip">IP Fixo (Recomendado — mais estável)</option>
+      <option value="split_tunnel">Separar Programas (Split-Tunnel)</option>
+      <option value="vpn_proxy">Usar Proxy / VPN (HTTP ou SOCKS5)</option>
+    </select>
+    <div class="inline">
+      <input type="text" id="vpnProxy" placeholder="Ex: http://127.0.0.1:8080 ou socks5://127.0.0.1:9050">
+      <button class="action blue" onclick="testProxy()">Testar Proxy</button>
+    </div>
+
+    <div class="save-bar">
+      <button class="action blue" onclick="checkIp()">Testar meu IP</button>
+      <button class="action" onclick="saveSettings()">Salvar Configurações</button>
+    </div>
+  </div>
+
+  <!-- ABA 2 -->
+  <div id="tab2" class="panel">
+    <div class="step-title">Chat com o Assistente</div>
+    <div class="hint">Funciona com chave API (opcional). Sem chave, use comandos rápidos: <b>aprender: sua regra</b> ou <b>bloquear site exemplo.com</b>.</div>
+    <div class="chat-box" id="chatBox"></div>
+    <div class="inline">
+      <input type="text" id="chatInput" placeholder="Escreva sua mensagem aqui..." onkeypress="if(event.key==='Enter') sendChat()">
+      <button class="action" onclick="sendChat()">Enviar</button>
+    </div>
+  </div>
+
+  <!-- ABA 3 -->
+  <div id="tab3" class="panel">
+    <div class="step-title">Sites, Pastas e Lista de Anúncios</div>
+    <div class="hint">Bloqueie sites, libere pastas com o seletor visual ou atualize a lista de anúncios online com 1 clique.</div>
+    <div class="inline" style="margin-bottom:10px;">
+      <input type="text" id="blockDom" placeholder="Bloquear site (ex: anuncios.com)">
+      <button class="action blue" onclick="blockDomain()">Bloquear</button>
+    </div>
+    <div class="inline" style="margin-bottom:10px;">
+      <input type="text" id="trustDom" placeholder="Liberar site confiável (ex: meusite.com)">
+      <button class="action" onclick="addTrustedDomain()">Liberar</button>
+    </div>
+    <div class="inline" style="margin-bottom:12px;">
+      <input type="text" id="trustDir" placeholder="Liberar pasta de projeto (ex: C:\MeusProjetos)">
+      <button class="action" onclick="addTrustedDir()">Liberar</button>
+      <button class="action blue" onclick="pickFolder()">Escolher Pasta</button>
+    </div>
+    <div class="inline" style="margin-bottom:14px;">
+      <button class="action blue" onclick="updateBlocklist()">Atualizar Lista de Anúncios Online</button>
+      <button class="action red" onclick="restoreHosts()">Restaurar HOSTS Padrão</button>
+    </div>
+    <div class="step-title">Últimas Atividades</div>
+    <div id="eventsBox" style="margin-top:8px;"></div>
+  </div>
+
+  <!-- ABA 4 -->
+  <div id="tab4" class="panel">
+    <div class="step-title">Regras Aprendidas & Backup</div>
+    <div class="hint">Salve regras locais ou faça backup/restauração das suas configurações (sem incluir chave API).</div>
+    <div class="inline" style="margin-bottom:12px;">
+      <input type="text" id="learnNote" placeholder="Ex: Quero respostas curtas e diretas">
+      <button class="action" onclick="addLearning()">Salvar Regra</button>
+      <button class="action red" onclick="clearLearning()">Limpar</button>
+    </div>
+    <div class="inline" style="margin-bottom:14px;">
+      <a href="/api/export_backup" style="text-decoration:none;"><button class="action blue" type="button">Exportar Backup (.JSON)</button></a>
+      <label class="action" style="cursor:pointer; display:inline-block;">
+        Importar Backup (.JSON)
+        <input type="file" accept=".json" style="display:none;" onchange="importBackup(this)">
+      </label>
+    </div>
+    <div id="learnBox"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast">Salvo!</div>
+
+<script>
+let init = false;
+function notify(msg, isError = false) {
+  const t = document.getElementById('toast');
+  t.innerText = msg;
+  t.style.background = isError ? '#ef4444' : '#22c55e';
+  t.style.color = isError ? '#fff' : '#052e16';
+  t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 3200);
+}
+function openTab(id, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+function appendChatMessage(role, text) {
+  const box = document.getElementById('chatBox');
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.textContent = text;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+function renderEvents(events) {
+  const box = document.getElementById('eventsBox');
+  box.innerHTML = '';
+  if (!events || events.length === 0) {
+    const h = document.createElement('div');
+    h.className = 'hint';
+    h.textContent = 'Nenhuma atividade registrada ainda.';
+    box.appendChild(h);
+    return;
+  }
+  events.forEach(e => {
+    const row = document.createElement('div');
+    row.className = 'list-item';
+    const sp = document.createElement('span');
+    sp.textContent = `[${e.time}] ${e.category}: ${e.title} — ${e.detail}`;
+    row.appendChild(sp);
+    box.appendChild(row);
+  });
+}
+function renderNotes(notes) {
+  const box = document.getElementById('learnBox');
+  box.innerHTML = '';
+  if (!notes || notes.length === 0) {
+    const h = document.createElement('div');
+    h.className = 'hint';
+    h.textContent = 'Você ainda não adicionou nenhuma regra.';
+    box.appendChild(h);
+    return;
+  }
+  notes.forEach(n => {
+    const row = document.createElement('div');
+    row.className = 'list-item';
+    const sp = document.createElement('span');
+    sp.textContent = n.note;
+    const btn = document.createElement('button');
+    btn.className = 'mini';
+    btn.textContent = 'Apagar';
+    btn.onclick = () => deleteLearning(n.id);
+    row.appendChild(sp);
+    row.appendChild(btn);
+    box.appendChild(row);
+  });
+}
+async function loadStatus() {
+  try {
+    const d = await (await fetch('/api/status')).json();
+    document.getElementById('apiStatus').textContent = d.has_api_key ? 'Conectada' : 'Opcional (Off)';
+    document.getElementById('doms').textContent = d.domains_blocked;
+    document.getElementById('adminBanner').style.display = d.is_admin ? 'none' : 'block';
+    if (!init) {
+      document.getElementById('skSec').checked = d.skill_security;
+      document.getElementById('skEng').checked = d.skill_software_engineer;
+      document.getElementById('swLearn').checked = d.continuous_learning;
+      document.getElementById('swAds').checked = d.ad_shield;
+      document.getElementById('swKill').checked = d.kill_switch;
+      document.getElementById('ipMode').value = d.ip_mode;
+      document.getElementById('vpnProxy').value = d.vpn_proxy_url || '';
+      init = true;
+    }
+    renderEvents(d.events);
+    renderNotes(d.learned_notes);
+  } catch (e) {}
+}
+async function checkIp() {
+  document.getElementById('pubIp').textContent = '...';
+  const d = await (await fetch('/api/check_ip')).json();
+  document.getElementById('pubIp').textContent = d.ip + (d.via_proxy ? ' (Proxy)' : '');
+  if (d.error) notify('Falha ao consultar IP: ' + d.error, true);
+}
+async function testProxy() {
+  const url = document.getElementById('vpnProxy').value.trim();
+  const d = await (await fetch('/api/test_proxy', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({proxy_url: url})})).json();
+  notify(d.message, !d.ok);
+}
+async function saveSettings() {
+  const payload = {
+    skill_security: document.getElementById('skSec').checked,
+    skill_software_engineer: document.getElementById('skEng').checked,
+    continuous_learning: document.getElementById('swLearn').checked,
+    ad_malware_dns_shield: document.getElementById('swAds').checked,
+    active_kill_switch: document.getElementById('swKill').checked,
+    ip_mode: document.getElementById('ipMode').value,
+    vpn_proxy_url: document.getElementById('vpnProxy').value.trim(),
+    gemini_api_key: document.getElementById('apiKey').value.trim()
+  };
+  const d = await (await fetch('/api/save_settings', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)})).json();
+  document.getElementById('apiKey').value = '';
+  notify(d.message, !d.ok);
+  loadStatus();
+}
+async function updateBlocklist() {
+  notify('Baixando lista atualizada...');
+  const d = await (await fetch('/api/update_blocklist', {method:'POST'})).json();
+  notify(d.message, !d.ok);
+  loadStatus();
+}
+async function restoreHosts() {
+  const d = await (await fetch('/api/restore_hosts', {method:'POST'})).json();
+  document.getElementById('swAds').checked = false;
+  notify(d.message, !d.ok);
+  loadStatus();
+}
+async function pickFolder() {
+  const d = await (await fetch('/api/pick_folder', {method:'POST'})).json();
+  notify(d.message, !d.ok);
+}
+async function importBackup(input) {
+  const file = input.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const d = await (await fetch('/api/import_backup', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(parsed)})).json();
+    notify(d.message, !d.ok);
+    init = false;
+    loadStatus();
+  } catch (e) {
+    notify('Arquivo JSON inválido.', true);
+  }
+  input.value = '';
+}
+async function addLearning() {
+  const inp = document.getElementById('learnNote');
+  const d = await (await fetch('/api/add_learning', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({note: inp.value})})).json();
+  inp.value = '';
+  notify(d.message, !d.ok);
+  loadStatus();
+}
+async function deleteLearning(id) {
+  const d = await (await fetch('/api/delete_learning', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id})})).json();
+  notify(d.message, !d.ok);
+  loadStatus();
+}
+async function clearLearning() {
+  const d = await (await fetch('/api/clear_learning', {method:'POST'})).json();
+  notify(d.message, !d.ok);
+  loadStatus();
+}
+async function blockDomain() {
+  const inp = document.getElementById('blockDom');
+  const d = await (await fetch('/api/block_domain', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({domain: inp.value})})).json();
+  inp.value = '';
+  notify(d.message, !d.ok);
+  loadStatus();
+}
+async function addTrustedDomain() {
+  const inp = document.getElementById('trustDom');
+  const d = await (await fetch('/api/add_trusted_domain', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({domain: inp.value})})).json();
+  inp.value = '';
+  notify(d.message, !d.ok);
+  loadStatus();
+}
+async function addTrustedDir() {
+  const inp = document.getElementById('trustDir');
+  const d = await (await fetch('/api/add_trusted_dir', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({folder: inp.value})})).json();
+  inp.value = '';
+  notify(d.message, !d.ok);
+  loadStatus();
+}
+async function sendChat() {
+  const inp = document.getElementById('chatInput');
+  const msg = inp.value.trim();
+  if (!msg) return;
+  appendChatMessage('user', msg);
+  inp.value = '';
+  const d = await (await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message: msg})})).json();
+  appendChatMessage('bot', d.reply);
+  loadStatus();
+}
+
+appendChatMessage('bot', 'Olá! Versão v7.0 aberta e pronta para uso (sem cadastro). A chave API é opcional e serve apenas para conversar com a IA.');
+setInterval(loadStatus, 4000);
+loadStatus();
+checkIp();
+</script>
+</body>
+</html>
+```
+
+================================================================================
+ARQUIVO 4: instalar_sentinel_v7_0.bat
+================================================================================
+```bat
+@echo off
+title SENTINEL-AEGIS v7.0 - INSTALADOR
+if not exist "C:\SentinelCore\templates" mkdir "C:\SentinelCore\templates"
+copy /Y "%~dp0sentinel_aegis_v7_0.py" "C:\SentinelCore\sentinel_aegis_v7_0.py"
+copy /Y "%~dp0templates\index.html" "C:\SentinelCore\templates\index.html"
+pip install flask psutil cryptography "requests[socks]" pystray pillow
+echo Set WshShell = CreateObject("WScript.Shell") > "C:\SentinelCore\Abrir_Sentinel_v7_0.vbs"
+echo WshShell.Run "pythonw C:\SentinelCore\sentinel_aegis_v7_0.py", 0, False >> "C:\SentinelCore\Abrir_Sentinel_v7_0.vbs"
+powershell -Command "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut([Environment]::GetFolderPath('Desktop') + '\SENTINEL-AEGIS v7.0.lnk'); $s.TargetPath = 'C:\SentinelCore\Abrir_Sentinel_v7_0.vbs'; $s.IconLocation = 'shell32.dll,48'; $s.Save()"
+echo CONCLUIDO! Atalho criado na Area de Trabalho.
+pause
+```
+
+================================================================================
+ARQUIVO 5: gerar_exe.bat
+================================================================================
+```bat
+@echo off
+title GERAR EXECUTAVEL (.EXE) - SENTINEL-AEGIS v7.0
+pip install pyinstaller flask psutil cryptography "requests[socks]" pystray pillow
+pyinstaller --noconfirm --onefile --windowed --add-data "templates;templates" --name "SENTINEL_AEGIS_v7_0" sentinel_aegis_v7_0.py
+echo PRONTO! O executavel foi criado na pasta dist\SENTINEL_AEGIS_v7_0.exe
+pause
+```
