@@ -2,9 +2,69 @@
   "banned_ips": [],
   "blocked_domains": [],
   "daily_stats": {
-    "2026-12-19": 62
+    "2026-12-19": 63
   },
   "event_history": [
+    {
+      "id": "28d05860",
+      "date": "2026-12-19",
+      "time": "05:08:34",
+      "category": "BACKUP",
+      "title": "Backup importado",
+      "detail": "Configurações, domínios e regras restaurados.",
+      "severity": "INFO",
+      "sig": "afef4d2924ad109b"
+    },
+    {
+      "id": "b3b97c09",
+      "date": "2026-12-19",
+      "time": "05:08:34",
+      "category": "DEFESA",
+      "title": "Origem externa bloqueada",
+      "detail": "Requisição POST recusada de origem não autorizada.",
+      "severity": "ALTO",
+      "sig": "dc3b93df0da30f6f"
+    },
+    {
+      "id": "348dca12",
+      "date": "2026-12-19",
+      "time": "05:08:34",
+      "category": "MEMÓRIA",
+      "title": "Memória limpa",
+      "detail": "Todas as regras personalizadas foram removidas.",
+      "severity": "INFO",
+      "sig": "a84d0beba22e3342"
+    },
+    {
+      "id": "c05ab1db",
+      "date": "2026-12-19",
+      "time": "05:08:34",
+      "category": "MEMÓRIA",
+      "title": "Nova regra salva",
+      "detail": "=SUM(1,1)",
+      "severity": "INFO",
+      "sig": "7dd4a6a14e5ff752"
+    },
+    {
+      "id": "7c5e1e24",
+      "date": "2026-12-19",
+      "time": "05:08:23",
+      "category": "SISTEMA",
+      "title": "Painel iniciado",
+      "detail": "Modo aberto ativo (30 domínios padrão carregados).",
+      "severity": "INFO",
+      "sig": "5ccc971f749ddb68"
+    },
+    {
+      "id": "4194d0d2",
+      "date": "2026-12-19",
+      "time": "05:07:23",
+      "category": "SISTEMA",
+      "title": "Painel iniciado",
+      "detail": "Modo aberto ativo (30 domínios padrão carregados).",
+      "severity": "INFO",
+      "sig": "5c21b194dcc232aa"
+    },
     {
       "id": "68f13301",
       "date": "2026-12-19",

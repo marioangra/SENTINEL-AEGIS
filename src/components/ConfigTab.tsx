@@ -180,6 +180,8 @@ export function ConfigTab({
               <input
                 id="proxy-url"
                 type="text"
+                maxLength={300}
+                autoComplete="off"
                 value={draft.vpn_proxy_url}
                 onChange={(e) => updateField('vpn_proxy_url', e.target.value)}
                 placeholder="Ex.: http://proxy.exemplo.com:8080 ou socks5://host:1080"

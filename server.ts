@@ -37,6 +37,11 @@ const HARDENED_DESKTOP_PY_PATH = path.resolve(
   'desktop',
   'sentinel_aegis_v7_0.py'
 );
+const HARDENED_INSTALLER_BAT_PATH = path.resolve(
+  process.cwd(),
+  'desktop',
+  'instalar_sentinel_v7_0.bat'
+);
 
 const C2_PORTS = [4444, 5555, 6666, 6667, 1337, 31337, 9001];
 
@@ -159,7 +164,8 @@ function readJsonSafe<T>(filePath: string, fallback: T): T {
 
 function writeJsonSafe(filePath: string, data: unknown): void {
   const dir = path.dirname(filePath);
-  const tmpPath = path.join(dir, `.${path.basename(filePath)}.${process.pid}.${Date.now()}.tmp`);
+  const rand = crypto.randomBytes(4).toString('hex');
+  const tmpPath = path.join(dir, `.${path.basename(filePath)}.${process.pid}.${Date.now()}.${rand}.tmp`);
   fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
   fs.renameSync(tmpPath, filePath);
 }
@@ -772,34 +778,6 @@ app.use(
   }
 );
 
-// Cross-origin protection for state-changing browser requests (allows same-origin and non-browser CLI calls)
-app.use('/api', (req: Request, res: Response, next) => {
-  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
-    next();
-    return;
-  }
-  const origin = req.headers.origin;
-  if (typeof origin === 'string' && origin.trim() !== '') {
-    try {
-      const originHost = new URL(origin).host.toLowerCase();
-      const rawExpected = req.headers['x-forwarded-host'] || req.headers.host || '';
-      const expectedHost = (Array.isArray(rawExpected) ? rawExpected[0] : rawExpected)
-        .split(',')[0]
-        .trim()
-        .toLowerCase();
-      if (!expectedHost || originHost !== expectedHost) {
-        logEvent('DEFESA', 'Origem externa bloqueada', `Requisição ${req.method} recusada de origem não autorizada.`, 'ALTO');
-        res.status(403).json({ ok: false, message: 'Origem da requisição não permitida.' });
-        return;
-      }
-    } catch {
-      res.status(403).json({ ok: false, message: 'Cabeçalho Origin inválido.' });
-      return;
-    }
-  }
-  next();
-});
-
 function isPlainObject(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
@@ -840,11 +818,42 @@ function createRateLimiter(maxRequests: number, windowMs: number) {
 const limitChat = createRateLimiter(20, 60_000);
 const limitNetwork = createRateLimiter(15, 60_000);
 const limitBlocklist = createRateLimiter(5, 60_000);
+const limitExport = createRateLimiter(30, 60_000);
 const limitMutate = createRateLimiter(120, 60_000);
+
+// Apply mutation rate limit BEFORE Origin check/logging to prevent unauthenticated disk-thrashing
 app.use('/api', (req: Request, res: Response, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
     limitMutate(req, res, next);
     return;
+  }
+  next();
+});
+
+// Cross-origin protection for state-changing browser requests (allows same-origin and non-browser CLI calls)
+app.use('/api', (req: Request, res: Response, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    next();
+    return;
+  }
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin.trim() !== '') {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      const rawExpected = req.headers['x-forwarded-host'] || req.headers.host || '';
+      const expectedHost = (Array.isArray(rawExpected) ? rawExpected[0] : rawExpected)
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
+      if (!expectedHost || originHost !== expectedHost) {
+        logEvent('DEFESA', 'Origem externa bloqueada', `Requisição ${req.method} recusada de origem não autorizada.`, 'ALTO');
+        res.status(403).json({ ok: false, message: 'Origem da requisição não permitida.' });
+        return;
+      }
+    } catch {
+      res.status(403).json({ ok: false, message: 'Cabeçalho Origin inválido.' });
+      return;
+    }
   }
   next();
 });
@@ -1590,6 +1599,12 @@ app.get('/api/download_desktop/:id', (req: Request, res: Response) => {
     } catch {
       content = null;
     }
+  } else if (id === 'installer' && fs.existsSync(HARDENED_INSTALLER_BAT_PATH)) {
+    try {
+      content = fs.readFileSync(HARDENED_INSTALLER_BAT_PATH, 'utf-8');
+    } catch {
+      content = null;
+    }
   }
   if (!content) {
     content = extractBundledFile(meta.marker);
@@ -1731,16 +1746,16 @@ function buildDailyReport(targetDate: string) {
 
 function escapeCsvCell(value: string): string {
   const safe = stripControlChars(String(value ?? '')).replace(/\r?\n/g, ' ');
-  const neutralized = /^[=+\-@\t\r]/.test(safe) ? `'${safe}` : safe;
+  const neutralized = /^\s*[=+\-@\t\r]/.test(safe) ? `'${safe}` : safe;
   return `"${neutralized.replace(/"/g, '""')}"`;
 }
 
-app.get('/api/daily_report', (req: Request, res: Response) => {
+app.get('/api/daily_report', limitExport, (req: Request, res: Response) => {
   const date = resolveReportDate(req.query.date);
   res.json(buildDailyReport(date));
 });
 
-app.get('/api/export_report', (req: Request, res: Response) => {
+app.get('/api/export_report', limitExport, (req: Request, res: Response) => {
   const date = resolveReportDate(req.query.date);
   const rawFormat = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'txt';
   const format = rawFormat === 'json' || rawFormat === 'csv' ? rawFormat : 'txt';

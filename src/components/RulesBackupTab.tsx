@@ -49,7 +49,7 @@ export function RulesBackupTab({
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 512 * 1024) {
-      await onImportBackup(null);
+      await onImportBackup({ __oversized: true });
       e.target.value = '';
       return;
     }
@@ -192,8 +192,9 @@ export function RulesBackupTab({
             <div className="pb-4 border-b border-slate-800/80">
               <h2 className="text-lg font-semibold text-slate-100">Pacote Desktop Windows</h2>
               <p className="text-[13px] text-slate-400 mt-1">
-                Baixe os arquivos originais enviados para instalar localmente ou gerar o executável{' '}
-                <span className="font-mono text-slate-300">.EXE</span> no Windows.
+                O painel web funciona no <strong className="text-slate-200">PC e Android</strong>. Os
+                arquivos abaixo são <strong className="text-slate-200">exclusivos para Windows</strong>{' '}
+                (incluindo a versão Python endurecida e o instalador atualizado).
               </p>
             </div>
             <ul className="divide-y divide-slate-800/80">
@@ -210,7 +211,7 @@ export function RulesBackupTab({
                     </div>
                   </div>
                   <a
-                    href={`/api/download_desktop/${file.id}`}
+                    href={`/api/download_desktop/${encodeURIComponent(file.id)}`}
                     className="h-8 px-3 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                   >
                     <Download className="w-3.5 h-3.5" aria-hidden="true" />

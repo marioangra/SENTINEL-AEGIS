@@ -110,6 +110,7 @@ export function ChatTab({ messages, hasAiService, onSend, onClear, sending }: Ch
       <form onSubmit={(e) => void handleSubmit(e)} className="px-6 pb-5 pt-2 bg-[#111827] flex gap-2.5">
         <input
           type="text"
+          maxLength={2000}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Escreva sua pergunta ou comando rápido..."

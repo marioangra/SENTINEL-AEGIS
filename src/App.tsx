@@ -343,6 +343,10 @@ export default function App() {
       notify('Arquivo JSON inválido.', true);
       return;
     }
+    if ('__oversized' in data && (data as { __oversized?: boolean }).__oversized) {
+      notify('O arquivo de backup excede o limite máximo de 512 KB.', true);
+      return;
+    }
     try {
       const res = await postJson('/api/import_backup', data);
       notify(res.message, !res.ok);

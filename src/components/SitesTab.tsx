@@ -70,10 +70,11 @@ export function SitesTab({
           source: sourceFilter,
         });
         const resp = await fetch(`/api/domains?${params.toString()}`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data = (await resp.json()) as { total: number; items: BlockedDomainItem[] };
         if (active) {
-          setDomainItems(data.items ?? []);
-          setDomainTotal(data.total ?? 0);
+          setDomainItems(Array.isArray(data.items) ? data.items : []);
+          setDomainTotal(typeof data.total === 'number' ? data.total : 0);
         }
       } catch {
         if (active) {
@@ -211,6 +212,7 @@ export function SitesTab({
               <input
                 id="block-dom"
                 type="text"
+                maxLength={253}
                 value={blockInput}
                 onChange={(e) => setBlockInput(e.target.value)}
                 placeholder="ex.: anuncios.com"
@@ -234,6 +236,7 @@ export function SitesTab({
               <input
                 id="trust-dom"
                 type="text"
+                maxLength={253}
                 value={trustInput}
                 onChange={(e) => setTrustInput(e.target.value)}
                 placeholder="ex.: meusite.com"
@@ -257,6 +260,7 @@ export function SitesTab({
               <input
                 id="trust-dir"
                 type="text"
+                maxLength={260}
                 value={dirInput}
                 onChange={(e) => setDirInput(e.target.value)}
                 placeholder="ex.: C:\MeusProjetos"
@@ -385,6 +389,7 @@ export function SitesTab({
               />
               <input
                 type="text"
+                maxLength={100}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filtrar por domínio..."
